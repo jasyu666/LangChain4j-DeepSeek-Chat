@@ -1,0 +1,35 @@
+# 服务器端口配置（放在最顶层）
+server:
+  port: 17569
+  tomcat:
+    max-http-header-size: 65536
+
+# LangChain4j 相关配置
+langchain4j:
+  open-ai:
+    chat-model:
+      api-key: ${DEEPSEEK_API_KEY}
+      base-url: https://api.deepseek.com/v1
+      model-name: deepseek-v4-pro
+      temperature: 0.7
+      max-tokens: 10240
+      log-requests: true
+      log-responses: true
+      # 新增：思考强度 (low/medium 自动映射为 high, xhigh 映射为 max)
+      reasoning-effort: max     # 高推理强度（思考模式）
+      # 思考模式开关（通过 custom-parameters 注入 extra_body）
+      custom-parameters:
+        thinking:
+          type: enabled               # 关闭用 disabled
+      return-thinking: true           # 获取思考过程
+
+spring:
+  data:
+    redis:
+      host: localhost
+      port: 6379
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+      # 如果 Redis 设了密码，加上 password: yourpass

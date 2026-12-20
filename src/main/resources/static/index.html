@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DeepSeek 智能助手</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        /* ===== 可调节的 CSS 变量 ===== */
+        :root {
+            --container-width: 90%;
+            --container-max-width: 1200px;
+            --message-max-width: 75%;
+            --base-font-size: 16px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+        }
+
+        body {
+            background: #f0f2f5;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: var(--base-font-size);
+        }
+
+        .chat-container {
+            width: var(--container-width);
+            max-width: var(--container-max-width);
+            height: 95vh;
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.12);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .chat-header {
+            background: #2d7aff;
+            color: white;
+            padding: 16px 24px;
+            font-size: 1.2em;
+            font-weight: 600;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .chat-header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        #settingsBtn {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            font-size: 1.4em;
+            cursor: pointer;
+            padding: 4px 10px;
+            border-radius: 50%;
+            transition: background 0.2s;
+            line-height: 1;
+        }
+        #settingsBtn:hover {
+            background: rgba(255,255,255,0.4);
+        }
+
+        .session-info {
+            font-size: 0.75em;
+            font-weight: 400;
+            opacity: 0.85;
+            background: rgba(255,255,255,0.2);
+            padding: 4px 12px;
+            border-radius: 20px;
+        }
+
+        /* 设置面板 - 优化排版 */
+        .settings-panel {
+            display: none;
+            padding: 16px 24px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #ddd;
+            flex-shrink: 0;
+        }
+        .settings-panel.show {
+            display: block;
+        }
+        .settings-panel label {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin: 8px 0;
+            font-size: 0.9em;
+            color: #333;
+        }
+        .settings-panel input[type=range] {
+            flex: 1;
+            max-width: 200px;
+        }
+        .settings-panel span {
+            min-width: 50px;
+            display: inline-block;
+        }
+
+        /* 提示词区域样式 */
+        .prompt-section {
+            margin-top: 12px;
+            border-top: 1px solid #ddd;
+            padding-top: 12px;
+        }
+        .prompt-label {
+            display: block;
+            font-size: 0.9em;
+            color: #333;
+            margin-bottom: 6px;
+        }
+        #systemPromptInput {
+            width: 100%;
+            padding: 8px;
+            border-radius: 8px;
+            border: 1px solid #d0d3d8;
+            font-size: 0.9em;
+            resize: vertical;
+            font-family: inherit;
+            box-sizing: border-box;
+            min-height: 60px;
+        }
+        .prompt-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .prompt-actions button {
+            flex: 1;
+            padding: 8px 0;
+            border-radius: 20px;
+            cursor: pointer;
+            border: none;
+            font-size: 0.9em;
+        }
+        #savePromptBtn {
+            background: #2d7aff;
+            color: white;
+        }
+        #savePromptBtn:hover {
+            background: #1a5fd9;
+        }
+        #newSessionBtn {
+            background: #e9edf3;
+            color: #333;
+            border: 1px solid #d0d3d8 !important;
+        }
+        #newSessionBtn:hover {
+            background: #d9dde3;
+        }
+        #promptStatus {
+            margin-top: 4px;
+            font-size: 0.8em;
+            color: #666;
+        }
+
+        /* 消息区域 */
+        .messages-area {
+            flex: 1;
+            padding: 20px 24px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            scroll-behavior: smooth;
+        }
+
+        .message {
+            max-width: var(--message-max-width);
+            padding: 10px 16px;
+            border-radius: 18px;
+            line-height: 1.6;
+            word-break: break-word;
+            animation: fadeIn 0.2s ease;
+            transition: max-width 0.3s;
+        }
+
+        .message.user {
+            align-self: flex-end;
+            background: #2d7aff;
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.ai {
+            align-self: flex-start;
+            background: #e9edf3;
+            color: #1e1e1e;
+            border-bottom-left-radius: 4px;
+            white-space: normal;
+            word-break: break-word;
+            overflow-wrap: break-word;
+        }
+
+        .message.ai h1, .message.ai h2, .message.ai h3 {
+            margin: 8px 0 4px 0;
+        }
+        .message.ai p {
+            margin: 0 0 6px 0;
+        }
+        .message.ai pre {
+            background: #2d2d2d;
+            color: #f8f8f2;
+            padding: 12px;
+            border-radius: 10px;
+            overflow-x: auto;
+            margin: 8px 0;
+            font-size: 0.9em;
+        }
+        .message.ai code {
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+        .message.ai ul, .message.ai ol {
+            padding-left: 20px;
+            margin: 4px 0;
+        }
+        .message.ai a {
+            color: #2d7aff;
+            text-decoration: none;
+        }
+        .message.ai a:hover {
+            text-decoration: underline;
+        }
+
+        .message.system {
+            align-self: center;
+            background: transparent;
+            color: #8c8f94;
+            font-size: 0.85em;
+            padding: 6px 12px;
+            border-radius: 20px;
+            border: 1px dashed #d0d3d8;
+        }
+
+        .input-area {
+            display: flex;
+            gap: 12px;
+            padding: 16px 24px 24px 24px;
+            border-top: 1px solid #e6e8ec;
+            background: #fafbfc;
+            flex-shrink: 0;
+        }
+
+        .input-area textarea {
+            flex: 1;
+            padding: 12px 18px;
+            border: 1px solid #d0d3d8;
+            border-radius: 30px;
+            font-size: inherit;
+            outline: none;
+            transition: border 0.2s;
+            background: white;
+            resize: none;
+            line-height: 1.5;
+            min-height: 48px;
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: inherit;
+        }
+        .input-area textarea:focus {
+            border-color: #2d7aff;
+            box-shadow: 0 0 0 3px rgba(45,122,255,0.2);
+        }
+        .input-area button {
+            padding: 12px 24px;
+            background: #2d7aff;
+            color: white;
+            border: none;
+            border-radius: 30px;
+            font-size: 1em;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.15s;
+            white-space: nowrap;
+            height: 48px;
+            align-self: flex-end;
+        }
+        .input-area button:hover {
+            background: #1a5fd9;
+        }
+        .input-area button:active {
+            transform: scale(0.96);
+        }
+        .input-area button:disabled {
+            background: #a0b3d9;
+            cursor: not-allowed;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .messages-area::-webkit-scrollbar {
+            width: 6px;
+        }
+        .messages-area::-webkit-scrollbar-track {
+            background: #f0f2f5;
+        }
+        .messages-area::-webkit-scrollbar-thumb {
+            background: #cdd2d9;
+            border-radius: 10px;
+        }
+
+        .typing-indicator {
+            align-self: flex-start;
+            background: #e9edf3;
+            padding: 10px 18px;
+            border-radius: 18px;
+            border-bottom-left-radius: 4px;
+            display: inline-flex;
+            gap: 6px;
+            font-size: 0.9em;
+            color: #5a5e65;
+        }
+        .typing-indicator span {
+            animation: blink 1.4s infinite;
+        }
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes blink {
+            0%, 60% { opacity: 0.3; }
+            100% { opacity: 1; }
+        }
+
+        .reasoning-toggle {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            font-size: 0.85em;
+            color: #6b7280;
+            padding: 6px 0;
+            user-select: none;
+            margin-bottom: 6px;
+        }
+        .reasoning-toggle:hover {
+            color: #2d7aff;
+        }
+        .reasoning-toggle .arrow {
+            transition: transform 0.2s;
+            font-size: 0.75em;
+        }
+        .reasoning-toggle.open .arrow {
+            transform: rotate(90deg);
+        }
+        .reasoning-content {
+            display: none;
+            background: #f3f4f6;
+            border-left: 3px solid #2d7aff;
+            padding: 10px 14px;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            font-size: 0.9em;
+            color: #4b5563;
+            white-space: pre-wrap;
+            word-break: break-word;
+            line-height: 1.5;
+        }
+        .reasoning-content.show {
+            display: block;
+        }
+
+        @media screen and (max-width: 600px) {
+            :root {
+                --container-width: 100%;
+                --container-max-width: 100%;
+                --message-max-width: 85%;
+                --base-font-size: 14px;
+            }
+            .chat-container {
+                height: 100vh;
+                border-radius: 0;
+            }
+            .chat-header {
+                padding: 12px 16px;
+            }
+            .messages-area {
+                padding: 12px 16px;
+            }
+            .input-area {
+                padding: 10px 16px 16px 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="chat-container">
+    <div class="chat-header">
+        <div class="chat-header-left">
+            <span>DeepSeek V4-Flash</span>
+            <button id="settingsBtn" title="界面设置">⚙️</button>
+        </div>
+        <span class="session-info" id="sessionDisplay">会话: 未设置</span>
+    </div>
+
+    <!-- 可折叠的设置面板（排版优化） -->
+    <div class="settings-panel" id="settingsPanel">
+        <label>
+            容器宽度：<input type="range" id="widthSlider" min="50" max="100" value="90"> <span id="widthValue">90%</span>
+        </label>
+        <label>
+            气泡最大宽度：<input type="range" id="bubbleSlider" min="50" max="95" value="75"> <span id="bubbleValue">75%</span>
+        </label>
+        <label>
+            字体大小：<input type="range" id="fontSlider" min="12" max="22" value="16"> <span id="fontValue">16px</span>
+        </label>
+
+        <!-- 提示词区域 + 新建会话 -->
+        <div class="prompt-section">
+            <label class="prompt-label" for="systemPromptInput">🤖 系统提示词：</label>
+            <textarea id="systemPromptInput" rows="4" placeholder="输入系统提示词...">你作为ai助手，帮忙解决用户问题，用户有基础计算机软件知识</textarea>
+            <div class="prompt-actions">
+                <button id="savePromptBtn">💾 保存提示词</button>
+                <button id="newSessionBtn">🆕 新建会话</button>
+            </div>
+            <div id="promptStatus"></div>
+        </div>
+    </div>
+
+    <div class="messages-area" id="messagesArea">
+        <!-- 动态消息列表 -->
+    </div>
+
+    <div class="input-area">
+        <textarea id="messageInput" rows="1" placeholder="输入你的问题...（Shift+Enter 换行）"></textarea>
+        <button id="sendBtn">发送</button>
+    </div>
+</div>
+
+<script>
+    // ========== 设置面板逻辑 ==========
+    const widthSlider = document.getElementById('widthSlider');
+    const widthValue = document.getElementById('widthValue');
+    const bubbleSlider = document.getElementById('bubbleSlider');
+    const bubbleValue = document.getElementById('bubbleValue');
+    const fontSlider = document.getElementById('fontSlider');
+    const fontValue = document.getElementById('fontValue');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const settingsPanel = document.getElementById('settingsPanel');
+    const root = document.documentElement;
+
+    const saved = JSON.parse(localStorage.getItem('chatSettings') || '{}');
+    if (saved.width) {
+        root.style.setProperty('--container-width', saved.width + '%');
+        widthSlider.value = saved.width;
+        widthValue.textContent = saved.width + '%';
+    }
+    if (saved.bubble) {
+        root.style.setProperty('--message-max-width', saved.bubble + '%');
+        bubbleSlider.value = saved.bubble;
+        bubbleValue.textContent = saved.bubble + '%';
+    }
+    if (saved.fontSize) {
+        root.style.setProperty('--base-font-size', saved.fontSize + 'px');
+        fontSlider.value = saved.fontSize;
+        fontValue.textContent = saved.fontSize + 'px';
+    }
+
+    function saveSettings() {
+        const settings = {
+            width: parseInt(widthSlider.value),
+            bubble: parseInt(bubbleSlider.value),
+            fontSize: parseInt(fontSlider.value)
+        };
+        localStorage.setItem('chatSettings', JSON.stringify(settings));
+    }
+
+    widthSlider.addEventListener('input', () => {
+        const val = widthSlider.value;
+        widthValue.textContent = val + '%';
+        root.style.setProperty('--container-width', val + '%');
+        saveSettings();
+    });
+
+    bubbleSlider.addEventListener('input', () => {
+        const val = bubbleSlider.value;
+        bubbleValue.textContent = val + '%';
+        root.style.setProperty('--message-max-width', val + '%');
+        saveSettings();
+    });
+
+    fontSlider.addEventListener('input', () => {
+        const val = fontSlider.value;
+        fontValue.textContent = val + 'px';
+        root.style.setProperty('--base-font-size', val + 'px');
+        saveSettings();
+    });
+
+    settingsBtn.addEventListener('click', () => {
+        settingsPanel.classList.toggle('show');
+    });
+
+    // ========== 聊天功能 ==========
+    const SESSION_KEY = 'deepseek_session_id';
+    let sessionId = localStorage.getItem(SESSION_KEY);
+    if (!sessionId) {
+        sessionId = 'user_' + Math.random().toString(36).substring(2, 10);
+        localStorage.setItem(SESSION_KEY, sessionId);
+    }
+    document.getElementById('sessionDisplay').textContent = '会话: ' + sessionId;
+
+    const messagesArea = document.getElementById('messagesArea');
+    const messageInput = document.getElementById('messageInput');
+    const sendBtn = document.getElementById('sendBtn');
+
+    function renderMessage(type, text, isSystem = false) {
+        const msgDiv = document.createElement('div');
+        msgDiv.className = 'message';
+
+        if (isSystem) {
+            msgDiv.classList.add('system');
+            msgDiv.textContent = text;
+        } else if (type === 'USER') {
+            msgDiv.classList.add('user');
+            msgDiv.textContent = text;
+        } else if (type === 'AI') {
+            msgDiv.classList.add('ai');
+            try {
+                msgDiv.innerHTML = marked.parse(text);
+            } catch (e) {
+                msgDiv.textContent = text;
+                msgDiv.style.whiteSpace = 'pre-wrap';
+            }
+        } else {
+            msgDiv.classList.add('ai');
+            msgDiv.textContent = text;
+        }
+
+        messagesArea.appendChild(msgDiv);
+        messagesArea.scrollTop = messagesArea.scrollHeight;
+    }
+
+    function renderReasoning(text) {
+        const container = document.createElement('div');
+        const toggle = document.createElement('div');
+        toggle.className = 'reasoning-toggle';
+        toggle.innerHTML = '<span class="arrow">▶</span> 思考过程';
+        const content = document.createElement('div');
+        content.className = 'reasoning-content';
+        content.textContent = text;
+        toggle.addEventListener('click', () => {
+            toggle.classList.toggle('open');
+            content.classList.toggle('show');
+        });
+        container.appendChild(toggle);
+        container.appendChild(content);
+        messagesArea.appendChild(container);
+        messagesArea.scrollTop = messagesArea.scrollHeight;
+    }
+
+    function renderTyping() {
+        const div = document.createElement('div');
+        div.className = 'typing-indicator';
+        div.id = 'typingIndicator';
+        div.innerHTML = '<span>●</span><span>●</span><span>●</span>';
+        messagesArea.appendChild(div);
+        messagesArea.scrollTop = messagesArea.scrollHeight;
+    }
+
+    function removeTyping() {
+        const el = document.getElementById('typingIndicator');
+        if (el) el.remove();
+    }
+
+    async function loadHistory() {
+        try {
+            const res = await fetch(`/history?sessionId=${sessionId}`);
+            if (!res.ok) throw new Error('加载历史失败');
+            const history = await res.json();
+            messagesArea.innerHTML = '';
+            if (history && history.length > 0) {
+                for (const msg of history) {
+                    let type = msg.type;
+                    let text = msg.text;
+                    if (!text) continue;
+                    if (type === 'REASONING') {
+                        renderReasoning(text);
+                    } else if (type === 'USER' || type === 'AI') {
+                        renderMessage(type, text);
+                    }
+                }
+            } else {
+                renderMessage('AI', '👋 你好！我是 DeepSeek 助手，随时为你服务。', false);
+            }
+        } catch (err) {
+            console.error('加载历史记录失败:', err);
+            renderMessage('AI', '⚠️ 无法加载历史记录，但你可以继续聊天。', false);
+        }
+    }
+
+    async function sendMessage() {
+        const question = messageInput.value.trim();
+        if (!question) return;
+        sendBtn.disabled = true;
+        messageInput.disabled = true;
+        renderMessage('USER', question);
+        messageInput.value = '';
+        messageInput.style.height = 'auto';
+        renderTyping();
+        try {
+            const res = await fetch('/ask', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sessionId, question })
+            });
+            if (!res.ok) throw new Error('请求失败，状态码: ' + res.status);
+
+            const data = await res.json();
+            removeTyping();
+            if (data.reasoning) {
+                renderReasoning(data.reasoning);
+            }
+            renderMessage('AI', data.answer);
+        } catch (err) {
+            removeTyping();
+            renderMessage('AI', '❌ 出错了：' + err.message);
+            console.error(err);
+        } finally {
+            sendBtn.disabled = false;
+            messageInput.disabled = false;
+            messageInput.focus();
+        }
+    }
+
+    sendBtn.addEventListener('click', sendMessage);
+    messageInput.addEventListener('input', function() {
+        this.style.height = 'auto';
+        this.style.height = Math.min(this.scrollHeight, 200) + 'px';
+    });
+    messageInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+
+    // ========== 提示词管理 ==========
+    async function loadSystemPrompt() {
+        try {
+            const res = await fetch(`/system-prompt?sessionId=${sessionId}`);
+            if (res.ok) {
+                const prompt = await res.text();
+                if (prompt) {
+                    document.getElementById('systemPromptInput').value = prompt;
+                }
+            }
+        } catch (e) {
+            console.error('加载提示词失败', e);
+        }
+    }
+
+    document.getElementById('savePromptBtn').addEventListener('click', async () => {
+        const prompt = document.getElementById('systemPromptInput').value;
+        const status = document.getElementById('promptStatus');
+        try {
+            const res = await fetch('/system-prompt', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sessionId, prompt })
+            });
+            if (res.ok) {
+                status.textContent = '✅ 提示词已保存，新对话生效';
+                status.style.color = '#4caf50';
+            } else {
+                throw new Error('保存失败');
+            }
+        } catch (e) {
+            status.textContent = '❌ 保存失败: ' + e.message;
+            status.style.color = '#f44336';
+        }
+        setTimeout(() => status.textContent = '', 3000);
+    });
+
+    // ========== 新建会话（真正清除后端数据） ==========
+    document.getElementById('newSessionBtn').addEventListener('click', async () => {
+        if (!confirm('确定要新建会话吗？当前会话的所有聊天记录和提示词将被永久清除。')) return;
+        try {
+            // 1. 清除当前 sessionId 对应的后端数据
+            await fetch(`/session?sessionId=${sessionId}`, { method: 'DELETE' });
+        } catch (e) {
+            console.warn('清除旧会话失败（可能已过期）', e);
+        }
+        // 2. 生成新的 sessionId 并保存
+        sessionId = 'user_' + Math.random().toString(36).substring(2, 10);
+        localStorage.setItem(SESSION_KEY, sessionId);
+        document.getElementById('sessionDisplay').textContent = '会话: ' + sessionId;
+        // 3. 清空前端聊天界面
+        messagesArea.innerHTML = '';
+        renderMessage('AI', '👋 新会话已创建，我是 DeepSeek 助手，随时为你服务。', false);
+        // 4. 重置提示词为默认值
+        document.getElementById('systemPromptInput').value =
+            '你作为ai助手，帮忙解决用户问题，用户有基础计算机软件知识';
+        loadSystemPrompt();  // 可选：从后端加载（但新建会话后后端也没有提示词）
+    });
+
+    // 启动时加载历史 + 提示词
+    loadHistory();
+    loadSystemPrompt();
+</script>
+</body>
+</html>
